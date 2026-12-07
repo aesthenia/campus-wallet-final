@@ -1,0 +1,184 @@
+
+=== A1. Start MinIO and YugabyteDB node yb1 ===
+$ docker compose up -d minio yb1
+ Volume campus-wallet-backup_yb1-data Creating 
+ Network campus-wallet-backup_default Creating 
+ Volume campus-wallet-backup_minio-data Creating 
+ Volume campus-wallet-backup_yb1-data Created 
+ Volume campus-wallet-backup_minio-data Created 
+ Network campus-wallet-backup_default Created 
+ Container campus-wallet-backup-yb1-1 Creating 
+ Container campus-wallet-backup-minio-1 Creating 
+ Container campus-wallet-backup-minio-1 Created 
+ Container campus-wallet-backup-yb1-1 Created 
+ Container campus-wallet-backup-yb1-1 Starting 
+ Container campus-wallet-backup-minio-1 Starting 
+ Container campus-wallet-backup-yb1-1 Started 
+ Container campus-wallet-backup-minio-1 Started 
+$ docker compose exec -T yb1 postgres/bin/pg_isready -U yugabyte -h yb1
+yb1:5433 - accepting connections
+
+=== A2. Build and start api + backup-worker-1 ===
+$ docker compose up --build -d api backup-worker-1
+ Image campus-wallet-backup-backup-worker-1 Building 
+ Image campus-wallet-backup-api Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.08kB 0.0s done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 30B
+#2 transferring dockerfile: 293B done
+#2 DONE 0.0s
+
+#3 [backup-worker-1 internal] load metadata for docker.io/library/python:3.12-slim
+#3 DONE 0.1s
+
+#4 [api internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [api internal] load build context
+#5 transferring context: 5.93kB done
+#5 DONE 0.0s
+
+#6 [backup-worker-1 1/7] FROM docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+#6 resolve docker.io/library/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 0.0s done
+#6 DONE 0.0s
+
+#7 [backup-worker-1 2/7] WORKDIR /service
+#7 CACHED
+
+#8 [backup-worker-1 3/7] COPY requirements.txt .
+#8 CACHED
+
+#9 [backup-worker-1 4/7] RUN pip install --no-cache-dir -r requirements.txt
+#9 CACHED
+
+#10 [backup-worker-1 5/7] COPY app ./app
+#10 CACHED
+
+#11 [api 6/7] COPY scripts ./scripts
+#11 DONE 0.0s
+
+#12 [api 7/7] COPY tests ./tests
+#12 DONE 0.0s
+
+#12 [backup-worker-1 7/7] COPY tests ./tests
+#12 DONE 0.0s
+
+#13 [backup-worker-1] exporting to image
+#13 exporting layers 0.1s done
+#13 exporting manifest sha256:63770e404922971f2d67bd8d90fa4eaaef25df92e77799c071e723ca99edfb99 0.0s done
+#13 exporting config sha256:82667ec81a3bf07d2a4f5456f9c5ce4da2c4a15fcb2f04a2a572f65206532315
+#13 exporting config sha256:82667ec81a3bf07d2a4f5456f9c5ce4da2c4a15fcb2f04a2a572f65206532315 0.0s done
+#13 exporting attestation manifest sha256:ac56b48daeb4f303fb34ed0ebde17e8ce231cb317f52a4a46d81e7f0da59bd3d 0.0s done
+#13 exporting manifest list sha256:6fa4007eaadef26ca2235b8d8c11ab521ef76013dcf33a521b052a4c25a60a31 0.0s done
+#13 naming to docker.io/library/campus-wallet-backup-backup-worker-1:latest done
+#13 unpacking to docker.io/library/campus-wallet-backup-backup-worker-1:latest 0.0s done
+#13 DONE 0.3s
+
+#14 [api] exporting to image
+#14 exporting layers 0.1s done
+#14 exporting manifest sha256:c0ca7b053d616f7a386b829a007ba227157a201362a706039f49b40669eb5659 0.0s done
+#14 exporting config sha256:59006023329ce4e8c87aafa57d2d41f4cd8c8a45b36d416da3222b09c3bce45a 0.0s done
+#14 exporting attestation manifest sha256:94b673be0ac6aae81ea4ad6aeae8a0b316a6826bc7ee8c16e73a559b0840be10 0.0s done
+#14 exporting manifest list sha256:483e2d9ad84ced9c063f64becc26a62acacf2ba48eb106b291e8952e3cb41e30 0.0s done
+#14 naming to docker.io/library/campus-wallet-backup-api:latest done
+#14 unpacking to docker.io/library/campus-wallet-backup-api:latest 0.0s done
+#14 DONE 0.3s
+
+#15 [api] resolving provenance for metadata file
+#15 DONE 0.0s
+
+#16 [backup-worker-1] resolving provenance for metadata file
+#16 DONE 0.0s
+ Image campus-wallet-backup-backup-worker-1 Built 
+ Image campus-wallet-backup-api Built 
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-backup-worker-1-1 Creating 
+ Container campus-wallet-backup-api-1 Creating 
+ Container campus-wallet-backup-api-1 Created 
+ Container campus-wallet-backup-backup-worker-1-1 Created 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-api-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Started 
+ Container campus-wallet-backup-api-1 Started 
+
+=== A1. Create the private bucket (and enable versioning) ===
+created bucket cwfb-umirov-files
+versioning: Enabled
+
+=== A2. Health check and containers ===
+$ docker compose ps
+NAME                                     IMAGE                                           COMMAND                  SERVICE           CREATED          STATUS                            PORTS
+campus-wallet-backup-api-1               campus-wallet-backup-api                        "uvicorn app.main:ap…"   api               6 seconds ago    Up 3 seconds (health: starting)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+campus-wallet-backup-backup-worker-1-1   campus-wallet-backup-backup-worker-1            "python -m app.worker"   backup-worker-1   6 seconds ago    Up 6 seconds                      8000/tcp
+campus-wallet-backup-minio-1             coollabsio/minio:RELEASE.2025-10-15T17-29-55Z   "/usr/bin/docker-ent…"   minio             21 seconds ago   Up 20 seconds                     0.0.0.0:9000-9001->9000-9001/tcp, [::]:9000-9001->9000-9001/tcp
+campus-wallet-backup-yb1-1               yugabytedb/yugabyte:2026.1.3.2-b1               "/sbin/tini -- bin/y…"   yb1               21 seconds ago   Up 20 seconds                     0.0.0.0:5433->5433/tcp, [::]:5433->5433/tcp, 0.0.0.0:15433->15433/tcp, [::]:15433->15433/tcp
+$ curl -s http://localhost:8000/health
+{"status":"ok","run_id":"CWFB-UMIROV-RUN01"}
+
+=== Security: anonymous (unsigned) request to the bucket must be denied ===
+$ curl -s -o /dev/null -w anonymous GET http://localhost:9000/cwfb-umirov-files -> HTTP %{http_code}\n http://localhost:9000/cwfb-umirov-files
+anonymous GET http://localhost:9000/cwfb-umirov-files -> HTTP 403
+
+=== Validation: upload without a token must fail clearly ===
+$ curl -s -w \nHTTP %{http_code}\n -X POST http://localhost:8000/files?owner_name=student-a -F file=@README.md
+{"detail":"Valid X-Admin-Token is required"}
+HTTP 401
+
+=== A3. Upload a sample file ===
+{"file_id":"49449735-b3c3-4d1e-8534-2943c8381522","sha256":"4682ae63a4d8a52f75ffff1c6e5cc61560e43964f3f564e1fd1cd4830ffe91fe","status":"UPLOADED","run_id":"CWFB-UMIROV-RUN01"}
+FILE_ID=49449735-b3c3-4d1e-8534-2943c8381522
+
+=== A3. Wait for file.status=BACKED_UP and backup_job.status=VERIFIED ===
+{"file":{"file_id":"49449735-b3c3-4d1e-8534-2943c8381522","run_id":"CWFB-UMIROV-RUN01","owner_name":"student-a","original_name":"sample.txt","file_kind":"UPLOAD","transfer_id":null,"sha256":"4682ae63a4d8a52f75ffff1c6e5cc61560e43964f3f564e1fd1cd4830ffe91fe","size_bytes":47,"status":"BACKED_UP"},"backup_job":{"status":"VERIFIED","worker_id":"worker-1","attempts":1,"last_error":null}}
+
+$ docker compose logs --tail=20 backup-worker-1
+backup-worker-1-1  | 2026-12-07 17:35:31,335 INFO starting worker=worker-1 run=CWFB-UMIROV-RUN01
+backup-worker-1-1  | 2026-12-07 17:35:36,117 INFO backup verified file=49449735-b3c3-4d1e-8534-2943c8381522 attempts=1
+
+=== A3. Independent check of S3 objects and hashes ===
+originals originals/CWFB-UMIROV-RUN01/49449735-b3c3-4d1e-8534-2943c8381522/sample.txt 47 bytes
+backups   backups/CWFB-UMIROV-RUN01/49449735-b3c3-4d1e-8534-2943c8381522/sample.txt 47 bytes
+$ sha256sum sample.txt backup-copy.txt
+4682ae63a4d8a52f75ffff1c6e5cc61560e43964f3f564e1fd1cd4830ffe91fe *sample.txt
+4682ae63a4d8a52f75ffff1c6e5cc61560e43964f3f564e1fd1cd4830ffe91fe *backup-copy.txt
+
+=== A4. Simulate loss: delete ONLY the original ===
+ORIGINAL_KEY=originals/CWFB-UMIROV-RUN01/49449735-b3c3-4d1e-8534-2943c8381522/sample.txt
+$ docker compose exec -T api python scripts/simulate_loss.py originals/CWFB-UMIROV-RUN01/49449735-b3c3-4d1e-8534-2943c8381522/sample.txt
+Deleted original object for the recovery exercise: originals/CWFB-UMIROV-RUN01/49449735-b3c3-4d1e-8534-2943c8381522/sample.txt
+head-object original -> 404 (original is gone)
+
+=== A4. Restore from the verified backup ===
+$ curl -s -X POST http://localhost:8000/files/49449735-b3c3-4d1e-8534-2943c8381522/restore -H X-Admin-Token: ***
+{"file_id":"49449735-b3c3-4d1e-8534-2943c8381522","status":"RESTORED","restored_key":"restored/CWFB-UMIROV-RUN01/49449735-b3c3-4d1e-8534-2943c8381522/sample.txt","sha256":"4682ae63a4d8a52f75ffff1c6e5cc61560e43964f3f564e1fd1cd4830ffe91fe"}
+$ sha256sum sample.txt restored-copy.txt
+4682ae63a4d8a52f75ffff1c6e5cc61560e43964f3f564e1fd1cd4830ffe91fe *sample.txt
+4682ae63a4d8a52f75ffff1c6e5cc61560e43964f3f564e1fd1cd4830ffe91fe *restored-copy.txt
+RESTORE TEST PASSED
+$ curl -s http://localhost:8000/files/49449735-b3c3-4d1e-8534-2943c8381522
+{"file":{"file_id":"49449735-b3c3-4d1e-8534-2943c8381522","run_id":"CWFB-UMIROV-RUN01","owner_name":"student-a","original_name":"sample.txt","file_kind":"UPLOAD","transfer_id":null,"sha256":"4682ae63a4d8a52f75ffff1c6e5cc61560e43964f3f564e1fd1cd4830ffe91fe","size_bytes":47,"status":"RESTORED"},"backup_job":{"status":"VERIFIED","worker_id":"worker-1","attempts":1,"last_error":null}}
+
+=== A5. Endterm integration test ===
+$ docker compose exec -T api pytest -q tests/test_integration.py::test_upload_backup_loss_and_restore
+.                                                                        [100%]
+=============================== warnings summary ===============================
+tests/test_integration.py::test_upload_backup_loss_and_restore
+tests/test_integration.py::test_upload_backup_loss_and_restore
+  /usr/local/lib/python3.12/site-packages/botocore/auth.py:422: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    datetime_now = datetime.datetime.utcnow()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 2 warnings in 1.52s
+
+=== Versions ===
+$ docker --version
+Docker version 29.10.1, build c48360f
+$ docker compose version
+Docker Compose version v5.8.1
+$ git rev-parse --short HEAD
+fatal: not a git repository (or any of the parent directories): .git
