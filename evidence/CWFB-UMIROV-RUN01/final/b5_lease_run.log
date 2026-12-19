@@ -1,0 +1,100 @@
+b5_lease_run.log - run CWFB-UMIROV-RUN01 started 2026-12-19 17:29:01
+
+=== [17:29:01] Recreate both workers with WORKER_DELAY_SECONDS=10 and LEASE_SECONDS=15 ===
+> docker compose --profile cluster up -d --force-recreate backup-worker-1 backup-worker-2
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started
+
+=== [17:29:06] Pause worker-2 so that worker-1 is the one that claims the next job ===
+> docker compose --profile cluster stop backup-worker-2
+ Container campus-wallet-backup-backup-worker-2-1 Stopping 
+ Container campus-wallet-backup-backup-worker-2-1 Stopped
+
+=== [17:29:12] Upload a new file ===
+{"file_id":"74d9b76f-dc05-404c-b5ba-f039a28026d5","sha256":"e9bed9abec958b530b83bff62b9da317e69a55b0e5bd28c0722fed2a58c4de56","status":"UPLOADED","run_id":"CWFB-UMIROV-RUN01"}
+
+=== [17:29:13] Wait until worker-1 has claimed the job (RUNNING / worker-1) ===
+ status  | worker_id | attempts | lease_until |           db_time            | last_error 
+---------+-----------+----------+-------------+------------------------------+------------
+ PENDING |           |        0 |             | 2026-12-19 12:29:13.49117+00 | 
+(1 row)
+ status  | worker_id | attempts |         lease_until          |            db_time            | last_error 
+---------+-----------+----------+------------------------------+-------------------------------+------------
+ RUNNING | worker-1  |        1 | 2026-12-19 12:29:28.56379+00 | 2026-12-19 12:29:14.942717+00 | 
+(1 row)
+
+=== [17:29:14] Start worker-2, then crash worker-1 in the middle of the job ===
+> docker compose --profile cluster start backup-worker-2
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started
+> docker compose --profile cluster stop -t 0 backup-worker-1
+ Container campus-wallet-backup-backup-worker-1-1 Stopping 
+ Container campus-wallet-backup-backup-worker-1-1 Stopped
+worker-1 killed at 17:29:16
+ status  | worker_id | attempts |         lease_until          |           db_time            | last_error 
+---------+-----------+----------+------------------------------+------------------------------+------------
+ RUNNING | worker-1  |        1 | 2026-12-19 12:29:28.56379+00 | 2026-12-19 12:29:16.95547+00 | 
+(1 row)
+
+=== [17:29:17] Wait for the lease to expire and worker-2 to reclaim and verify the job ===
+ status  | worker_id | attempts |         lease_until          |            db_time            | last_error 
+---------+-----------+----------+------------------------------+-------------------------------+------------
+ RUNNING | worker-1  |        1 | 2026-12-19 12:29:28.56379+00 | 2026-12-19 12:29:20.344102+00 | 
+(1 row)
+ status  | worker_id | attempts |         lease_until          |            db_time            | last_error 
+---------+-----------+----------+------------------------------+-------------------------------+------------
+ RUNNING | worker-1  |        1 | 2026-12-19 12:29:28.56379+00 | 2026-12-19 12:29:23.812349+00 | 
+(1 row)
+ status  | worker_id | attempts |         lease_until          |            db_time            | last_error 
+---------+-----------+----------+------------------------------+-------------------------------+------------
+ RUNNING | worker-1  |        1 | 2026-12-19 12:29:28.56379+00 | 2026-12-19 12:29:27.265391+00 | 
+(1 row)
+ status  | worker_id | attempts |          lease_until          |            db_time            | last_error 
+---------+-----------+----------+-------------------------------+-------------------------------+------------
+ RUNNING | worker-2  |        2 | 2026-12-19 12:29:44.620196+00 | 2026-12-19 12:29:30.642366+00 | 
+(1 row)
+ status  | worker_id | attempts |          lease_until          |            db_time            | last_error 
+---------+-----------+----------+-------------------------------+-------------------------------+------------
+ RUNNING | worker-2  |        2 | 2026-12-19 12:29:44.620196+00 | 2026-12-19 12:29:34.113478+00 | 
+(1 row)
+ status  | worker_id | attempts |          lease_until          |            db_time            | last_error 
+---------+-----------+----------+-------------------------------+-------------------------------+------------
+ RUNNING | worker-2  |        2 | 2026-12-19 12:29:44.620196+00 | 2026-12-19 12:29:37.577437+00 | 
+(1 row)
+  status  | worker_id | attempts | lease_until |           db_time            | last_error 
+----------+-----------+----------+-------------+------------------------------+------------
+ VERIFIED | worker-2  |        2 |             | 2026-12-19 12:29:40.97024+00 | 
+(1 row)
+
+=== [17:29:41] Catalogue entry of the file ===
+[17:29:41] GET /files/74d9b76f-dc05-404c-b5ba-f039a28026d5 -> HTTP 200 in 0.056271 s
+{"file":{"file_id":"74d9b76f-dc05-404c-b5ba-f039a28026d5","run_id":"CWFB-UMIROV-RUN01","owner_name":"lease-test","original_name":"lease-sample.txt","file_kind":"UPLOAD","transfer_id":null,"sha256":"e9bed9abec958b530b83bff62b9da317e69a55b0e5bd28c0722fed2a58c4de56","size_bytes":83,"status":"BACKED_UP"},"backup_job":{"status":"VERIFIED","worker_id":"worker-2","attempts":2,"last_error":null}}
+
+=== [17:29:41] Worker logs ===
+> docker compose --profile cluster logs --tail=15 backup-worker-1
+backup-worker-1-1  | 2026-12-19 12:29:06,923 INFO starting worker=worker-1 run=CWFB-UMIROV-RUN01
+> docker compose --profile cluster logs --tail=15 backup-worker-2
+backup-worker-2-1  | 2026-12-19 12:29:06,778 INFO starting worker=worker-2 run=CWFB-UMIROV-RUN01
+backup-worker-2-1  | 2026-12-19 12:29:16,432 INFO starting worker=worker-2 run=CWFB-UMIROV-RUN01
+backup-worker-2-1  | 2026-12-19 12:29:39,861 INFO backup verified file=74d9b76f-dc05-404c-b5ba-f039a28026d5 attempts=2
+
+=== [17:29:41] Reset: WORKER_DELAY_SECONDS=0 and both workers running again ===
+> docker compose --profile cluster up -d --force-recreate backup-worker-1 backup-worker-2
+ Container campus-wallet-backup-yb1-1 Running 
+ Container campus-wallet-backup-minio-1 Running 
+ Container campus-wallet-backup-backup-worker-2-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreate 
+ Container campus-wallet-backup-backup-worker-1-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Recreated 
+ Container campus-wallet-backup-backup-worker-2-1 Starting 
+ Container campus-wallet-backup-backup-worker-1-1 Starting 
+ Container campus-wallet-backup-backup-worker-2-1 Started 
+ Container campus-wallet-backup-backup-worker-1-1 Started
