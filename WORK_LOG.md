@@ -12,3 +12,4 @@
 | 2026-12-19 | B5: worker-1 killed mid-job, worker-2 reclaimed after the 15 s lease (attempts 2, VERIFIED) |
 | 2026-12-19 | B6: first run hung during recovery (scripts had no query timeouts); fixed timeouts, stop the actual tablet leader, recovery fallback. Rerun: leaders moved yb2 -> yb3/yb1, majority loss gave 503/500, recovery in ~10 s, totals unchanged |
 | 2026-12-19 | load_transfers.py now counts timeouts instead of crashing; B9 at 1/5/10 clients, 0 errors; added B8 deploy script |
+| 2026-12-19 | B8: first deploy checked out the wrong ref (PowerShell variable names are case-insensitive: $tag overwrote $Tag); fixed and redeployed from final-release (3df1434): 7 services, smoke tests, restore hashes match, data unchanged after down/up |
