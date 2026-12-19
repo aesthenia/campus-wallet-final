@@ -1,0 +1,11 @@
+RUN_ID: CWFB-UMIROV-RUN01
+Date: 2026-12-19 17:07:10
+Git commit: f84a1da
+OS: Майкрософт Windows 11 Pro
+RAM GB: 15.7
+Docker: Docker version 29.10.1, build c48360f
+Compose: Docker Compose version v5.8.1
+Database nodes: 3
+Workers: backup-worker-1, backup-worker-2
+WORKER_DELAY_SECONDS: 0
+LEASE_SECONDS: 15

@@ -1,0 +1,19 @@
+{
+  "amount": "25.00",
+  "from_account": "168b8e25-2908-4cc8-979f-01195cd1e583",
+  "ledger": [
+    {
+      "account_id": "12ba7ecd-8eab-41da-89a0-b2b681662dcb",
+      "amount": "25.00",
+      "direction": "CREDIT"
+    },
+    {
+      "account_id": "168b8e25-2908-4cc8-979f-01195cd1e583",
+      "amount": "25.00",
+      "direction": "DEBIT"
+    }
+  ],
+  "run_id": "CWFB-UMIROV-RUN01",
+  "to_account": "12ba7ecd-8eab-41da-89a0-b2b681662dcb",
+  "transfer_id": "2259424c-7b89-425d-b772-c34a91149101"
+}
