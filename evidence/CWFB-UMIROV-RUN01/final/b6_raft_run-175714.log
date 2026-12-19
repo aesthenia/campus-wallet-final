@@ -1,0 +1,83 @@
+b6_raft_run.log - run CWFB-UMIROV-RUN01 started 2026-12-19 17:31:16
+
+=== [17:31:16] Before: membership, tablet leaders, total balance ===
+[17:31:17] cluster members: 3
+> scripts\sql\cluster_members.sql
+ host | port | node_type | cloud  |   region    | zone  
+------+------+-----------+--------+-------------+-------
+ yb1  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb2  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb3  | 5433 | primary   | cloud1 | datacenter1 | rack1
+(3 rows)
+> yb-admin list_tablets ysql.yugabyte accounts (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+8bf0e83ec77b465996bea41253feede2 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+> scripts\sql\reconcile_totals.sql
+      run_id       | accounts | total_balance 
+-------------------+----------+---------------
+ CWFB-UMIROV-RUN01 |        8 |       2260.00
+(1 row)
+
+=== [17:31:18] Test 1: start a workload of 200 transfers (1.00 each, 5 clients), then stop yb2 during it ===
+> docker compose --profile cluster stop yb2
+ Container campus-wallet-backup-yb2-1 Stopping 
+ Container campus-wallet-backup-yb2-1 Stopped
+yb2 stopped at 17:31:23
+Workload result with yb2 stopped during the run:
+{'requests': 200, 'concurrency': 5, 'seconds': 208.37, 'requests_per_second': 0.96, 'median_ms': 6489.55, 'p95_ms': 6607.08, 'errors': 0}
+
+=== [17:34:48] Test 1: state with one node down ===
+[17:34:48] cluster members: 2
+> scripts\sql\cluster_members.sql
+ host | port | node_type | cloud  |   region    | zone  
+------+------+-----------+--------+-------------+-------
+ yb1  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb3  | 5433 | primary   | cloud1 | datacenter1 | rack1
+(2 rows)
+> yb-admin list_tablets ysql.yugabyte accounts (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+8bf0e83ec77b465996bea41253feede2 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+[17:34:55] GET /health -> HTTP 200 in 3.231878 s
+{"status":"ok","run_id":"CWFB-UMIROV-RUN01"}
+[17:35:02] POST /transfers -> HTTP 201 in 6.415673 s
+{"transfer_id":"89b49aca-8048-4cbf-8cf4-1d0b5f6b39d0","run_id":"CWFB-UMIROV-RUN01","idempotency_key":"b6-one-down-173116","from_account":"168b8e25-2908-4cc8-979f-01195cd1e583","to_account":"12ba7ecd-8eab-41da-89a0-b2b681662dcb","amount":"1.00","status":"RECEIPT_PENDING","receipt":{"file_id":"3522b627-f46e-486c-9d47-1beda2e37c84","run_id":"CWFB-UMIROV-RUN01","owner_name":"wallet-service","original_name":"receipt-89b49aca-8048-4cbf-8cf4-1d0b5f6b39d0.json","file_kind":"RECEIPT","transfer_id":"89b49aca-8048-4cbf-8cf4-1d0b5f6b39d0","sha256":null,"size_bytes":null,"status":"PENDING"}}
+
+=== [17:35:02] Recover yb2 ===
+> docker compose --profile cluster start yb2
+ Container campus-wallet-backup-yb2-1 Starting 
+ Container campus-wallet-backup-yb2-1 Started
+[17:35:03] cluster members: 3
+> yb-admin list_tablets ysql.yugabyte accounts (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+8bf0e83ec77b465996bea41253feede2 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+
+=== [17:35:03] Test 2: stop yb2 and yb3 (RF3 majority lost) ===
+> docker compose --profile cluster stop yb2 yb3
+ Container campus-wallet-backup-yb2-1 Stopping 
+ Container campus-wallet-backup-yb3-1 Stopping 
+ Container campus-wallet-backup-yb2-1 Stopped 
+ Container campus-wallet-backup-yb3-1 Stopped
+yb2 and yb3 stopped at 17:35:05
+[17:35:33] GET /health -> HTTP 503 in 18.368182 s
+{"detail":"Dependency unavailable: OperationalError"}
+[17:35:47] POST /transfers -> HTTP 500 in 14.349144 s
+Internal Server Error
+[17:35:54] GET /accounts -> HTTP 500 in 6.718739 s
+Internal Server Error
+
+=== [17:35:54] Recovery: start yb2 and yb3 ===
+> docker compose --profile cluster start yb2 yb3
+ Container campus-wallet-backup-yb3-1 Starting 
+ Container campus-wallet-backup-yb2-1 Starting 
+ Container campus-wallet-backup-yb3-1 Started 
+ Container campus-wallet-backup-yb2-1 Started
+[17:46:13] cluster did not reach 3 nodes in 300 s
+API healthy again at 17:56:14
+[17:56:44] GET /health -> HTTP 000 in 30.008290 s
+(no response within 30 s)
+[17:57:14] POST /transfers -> HTTP 000 in 30.011671 s
+(no response within 30 s)
+> yb-admin list_tablets ysql.yugabyte accounts (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+8bf0e83ec77b465996bea41253feede2 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+> scripts\sql\cluster_members.sql

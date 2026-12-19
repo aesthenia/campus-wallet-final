@@ -1,0 +1,127 @@
+b6_raft_run.log - run CWFB-UMIROV-RUN01 started 2026-12-19 18:21:26
+
+=== [18:21:26] Before: membership, tablet leaders, total balance ===
+[18:21:27] cluster members: 3
+[18:21:27] API healthy
+> scripts\sql\cluster_members.sql
+ host | port | node_type | cloud  |   region    | zone  
+------+------+-----------+--------+-------------+-------
+ yb1  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb2  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb3  | 5433 | primary   | cloud1 | datacenter1 | rack1
+(3 rows)
+> yb-admin list_tablets ysql.yugabyte accounts (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+8bf0e83ec77b465996bea41253feede2 	hash_split: [0x0000, 0xFFFF]                             	yb2:9100        	ec6eae8d4974472498b44e68adcfecc7
+> yb-admin list_tablets ysql.yugabyte transfers (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+b9ee63e520324c21b83e8e8b2e4a2502 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+> yb-admin list_tablets ysql.yugabyte ledger_entries (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+98698eee65144f008af9b7a243b6c340 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+> scripts\sql\reconcile_totals.sql
+      run_id       | accounts | total_balance 
+-------------------+----------+---------------
+ CWFB-UMIROV-RUN01 |        8 |       2260.00
+(1 row)
+accounts tablet leader before Test 1: yb2 -> node to stop: yb2 (SQL via yb1)
+
+=== [18:21:29] Test 1: workload of 100 transfers (1.00 each, 5 clients), stop yb2 during it ===
+> docker compose --profile cluster stop yb2
+ Container campus-wallet-backup-yb2-1 Stopping 
+ Container campus-wallet-backup-yb2-1 Stopped
+yb2 stopped at 18:21:34
+Workload result with yb2 stopped during the run:
+{'requests': 100, 'concurrency': 5, 'seconds': 91.55, 'requests_per_second': 1.09, 'median_ms': 414.7, 'p95_ms': 16569.88, 'errors': 3, 'timeouts': 1}
+
+=== [18:23:02] Test 1: state with one node down (leaders should now be on the two remaining nodes) ===
+[18:23:02] cluster members: 2
+> scripts\sql\cluster_members.sql
+ host | port | node_type | cloud  |   region    | zone  
+------+------+-----------+--------+-------------+-------
+ yb1  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb3  | 5433 | primary   | cloud1 | datacenter1 | rack1
+(2 rows)
+> yb-admin list_tablets ysql.yugabyte accounts (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+8bf0e83ec77b465996bea41253feede2 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+> yb-admin list_tablets ysql.yugabyte transfers (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+b9ee63e520324c21b83e8e8b2e4a2502 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+> yb-admin list_tablets ysql.yugabyte ledger_entries (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+98698eee65144f008af9b7a243b6c340 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+[18:23:17] GET /health -> HTTP 200 in 3.225030 s
+{"status":"ok","run_id":"CWFB-UMIROV-RUN01"}
+[18:23:23] POST /transfers -> HTTP 201 in 6.514913 s
+{"transfer_id":"6e49f04f-8349-49b6-9cf6-5fa442ecc999","run_id":"CWFB-UMIROV-RUN01","idempotency_key":"b6-one-down-182126","from_account":"168b8e25-2908-4cc8-979f-01195cd1e583","to_account":"12ba7ecd-8eab-41da-89a0-b2b681662dcb","amount":"1.00","status":"RECEIPT_PENDING","receipt":{"file_id":"44360bf1-331f-47f9-9ffd-82f3de0e932b","run_id":"CWFB-UMIROV-RUN01","owner_name":"wallet-service","original_name":"receipt-6e49f04f-8349-49b6-9cf6-5fa442ecc999.json","file_kind":"RECEIPT","transfer_id":"6e49f04f-8349-49b6-9cf6-5fa442ecc999","sha256":null,"size_bytes":null,"status":"PENDING"}}
+
+=== [18:23:23] Recover yb2 ===
+> docker compose --profile cluster start yb2
+ Container campus-wallet-backup-yb2-1 Starting 
+ Container campus-wallet-backup-yb2-1 Started
+[18:23:24] cluster members: 3
+[18:23:24] API healthy
+> yb-admin list_tablets ysql.yugabyte accounts (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+8bf0e83ec77b465996bea41253feede2 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+> yb-admin list_tablets ysql.yugabyte transfers (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+b9ee63e520324c21b83e8e8b2e4a2502 	hash_split: [0x0000, 0xFFFF]                             	yb3:9100        	5ad0bd6c8ba94247bf5b49301c138783
+> yb-admin list_tablets ysql.yugabyte ledger_entries (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+98698eee65144f008af9b7a243b6c340 	hash_split: [0x0000, 0xFFFF]                             	yb1:9100        	c027da0669b247c790ce2033a72c0277
+
+=== [18:23:26] Test 2: stop yb2 and yb3 (RF3 majority lost) ===
+> docker compose --profile cluster stop yb2 yb3
+ Container campus-wallet-backup-yb2-1 Stopping 
+ Container campus-wallet-backup-yb3-1 Stopping 
+ Container campus-wallet-backup-yb3-1 Stopped 
+ Container campus-wallet-backup-yb2-1 Stopped
+yb2 and yb3 stopped at 18:23:30
+[18:23:59] GET /health -> HTTP 503 in 19.502936 s
+{"detail":"Dependency unavailable: OperationalError"}
+[18:24:10] POST /transfers -> HTTP 500 in 10.727215 s
+Internal Server Error
+[18:24:17] GET /accounts -> HTTP 500 in 7.303113 s
+Internal Server Error
+
+=== [18:24:17] Recovery: start yb2 and yb3 ===
+> docker compose --profile cluster start yb2 yb3
+ Container campus-wallet-backup-yb3-1 Starting 
+ Container campus-wallet-backup-yb2-1 Starting 
+ Container campus-wallet-backup-yb3-1 Started 
+ Container campus-wallet-backup-yb2-1 Started
+[18:24:24] cluster members: 3
+[18:24:24] API healthy
+[18:24:24] GET /health -> HTTP 200 in 0.026020 s
+{"status":"ok","run_id":"CWFB-UMIROV-RUN01"}
+[18:24:24] POST /transfers -> HTTP 201 in 0.225948 s
+{"transfer_id":"650185f6-eac3-49aa-8766-61948ff9b7ec","run_id":"CWFB-UMIROV-RUN01","idempotency_key":"b6-after-recovery-182126","from_account":"168b8e25-2908-4cc8-979f-01195cd1e583","to_account":"12ba7ecd-8eab-41da-89a0-b2b681662dcb","amount":"1.00","status":"RECEIPT_PENDING","receipt":{"file_id":"4d9bbe5b-2a98-4444-8a4d-94e34c5ed7b8","run_id":"CWFB-UMIROV-RUN01","owner_name":"wallet-service","original_name":"receipt-650185f6-eac3-49aa-8766-61948ff9b7ec.json","file_kind":"RECEIPT","transfer_id":"650185f6-eac3-49aa-8766-61948ff9b7ec","sha256":null,"size_bytes":null,"status":"PENDING"}}
+> yb-admin list_tablets ysql.yugabyte accounts (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+8bf0e83ec77b465996bea41253feede2 	hash_split: [0x0000, 0xFFFF]                             	yb1:9100        	c027da0669b247c790ce2033a72c0277
+> yb-admin list_tablets ysql.yugabyte transfers (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+b9ee63e520324c21b83e8e8b2e4a2502 	hash_split: [0x0000, 0xFFFF]                             	yb1:9100        	c027da0669b247c790ce2033a72c0277
+> yb-admin list_tablets ysql.yugabyte ledger_entries (leader of each tablet)
+Tablet-UUID                      	Range                                                    	Leader-IP       	Leader-UUID
+98698eee65144f008af9b7a243b6c340 	hash_split: [0x0000, 0xFFFF]                             	yb2:9100        	ec6eae8d4974472498b44e68adcfecc7
+> scripts\sql\cluster_members.sql
+ host | port | node_type | cloud  |   region    | zone  
+------+------+-----------+--------+-------------+-------
+ yb1  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb2  | 5433 | primary   | cloud1 | datacenter1 | rack1
+ yb3  | 5433 | primary   | cloud1 | datacenter1 | rack1
+(3 rows)
+
+=== [18:24:27] B7 after the failure tests: total balance must be unchanged, ledger check must return 0 rows ===
+> scripts\sql\reconcile_totals.sql
+      run_id       | accounts | total_balance 
+-------------------+----------+---------------
+ CWFB-UMIROV-RUN01 |        8 |       2260.00
+(1 row)
+> scripts\sql\ledger_check.sql
+ transfer_id | entries | debits | credits | net 
+-------------+---------+--------+---------+-----
+(0 rows)
