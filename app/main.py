@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from decimal import Decimal
 
 import psycopg
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -102,8 +102,11 @@ def list_accounts():
         return [{"account_id": str(r["account_id"]), "owner_name": r["owner_name"],
                  "balance": money(r["balance"])} for r in cur.fetchall()]
 
+TRANSFER_ATTEMPTS = 3
+
 @app.post("/transfers", status_code=201)
-def transfer(body: TransferIn, idempotency_key: str = Header(alias="Idempotency-Key"),
+def transfer(body: TransferIn, response: Response,
+             idempotency_key: str = Header(alias="Idempotency-Key"),
              x_admin_token: str | None = Header(default=None)):
     require_admin(x_admin_token)
     if body.from_account == body.to_account:
@@ -111,11 +114,24 @@ def transfer(body: TransferIn, idempotency_key: str = Header(alias="Idempotency-
     if not 3 <= len(idempotency_key) <= 100:
         raise HTTPException(422, "Idempotency-Key must contain 3–100 characters")
 
+    # YugabyteDB aborts one of two transactions that lock the same rows at the
+    # same time (SerializationFailure). Retrying re-reads the balance, so the
+    # loser of a last-balance race gets a clean 409 instead of a 500.
+    for attempt in range(1, TRANSFER_ATTEMPTS + 1):
+        try:
+            return _transfer_once(body, idempotency_key, response)
+        except (psycopg.errors.SerializationFailure, psycopg.errors.DeadlockDetected):
+            if attempt == TRANSFER_ATTEMPTS:
+                raise HTTPException(503, "Concurrent update, please retry")
+
+def _transfer_once(body, idempotency_key, response):
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT * FROM transfers WHERE run_id=%s AND idempotency_key=%s",
                     (settings.run_id, idempotency_key))
         existing = cur.fetchone()
         if existing:
+            # Same Idempotency-Key: return the original transfer, no new money movement.
+            response.status_code = 200
             cur.execute("SELECT * FROM files WHERE transfer_id=%s", (existing["transfer_id"],))
             return public_transfer(existing, cur.fetchone())
 
@@ -161,9 +177,10 @@ def transfer(body: TransferIn, idempotency_key: str = Header(alias="Idempotency-
             cur.execute("SELECT * FROM transfers WHERE run_id=%s AND idempotency_key=%s",
                         (settings.run_id, idempotency_key))
             existing = cur.fetchone()
+            response.status_code = 200
             cur.execute("SELECT * FROM files WHERE transfer_id=%s", (existing["transfer_id"],))
             return public_transfer(existing, cur.fetchone())
-        return get_transfer_with_receipt(transfer_id)
+    return get_transfer_with_receipt(transfer_id)
 
 @app.get("/transfers/{transfer_id}")
 def read_transfer(transfer_id: uuid.UUID):
