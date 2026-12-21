@@ -26,7 +26,14 @@ Say 'Starting all services'
 Run 'docker compose --profile cluster up -d --build' | Out-Null
 Wait-Nodes 3 600 | Out-Null
 Start-Sleep 3
-docker compose exec -T api python -c "from app.storage import s3; from app.config import settings; import botocore; b=settings.s3_bucket;`ntry: s3.create_bucket(Bucket=b); print('created private bucket', b)`nexcept botocore.exceptions.ClientError as e: print('bucket ok:', e.response['Error']['Code'])" 2>&1 | ForEach-Object { Log $_ }
+# MinIO starts empty after its volume is removed: create the private bucket, retrying until the API container answers.
+$bucketPy = "from app.storage import s3; from app.config import settings; b=settings.s3_bucket; names=[x['Name'] for x in s3.list_buckets().get('Buckets', [])]; (b in names) or s3.create_bucket(Bucket=b); print('bucket ready:', b)"
+for ($i = 1; $i -le 10; $i++) {
+    $out = (docker compose exec -T api python -c $bucketPy 2>&1 | Out-String).Trim()
+    Log "[$(Now)] bucket check $i`: $out"
+    if ($out -match 'bucket ready') { break }
+    Start-Sleep 5
+}
 $ok = Wait-Healthy 300
 
 Say 'Status'
